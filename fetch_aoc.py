@@ -2,8 +2,8 @@
 """
 fetch_aoc.py - Fetch Advent of Code puzzle descriptions.
 
-Creates directory structures and downloads puzzle descriptions (Part 1 only)
-for specified years and days from adventofcode.com.
+Downloads puzzle descriptions and optionally personal inputs for specified
+years and days from adventofcode.com.
 
 Usage:
     uv run --locked fetch_aoc.py --years 2015-2025
@@ -20,8 +20,7 @@ Usage:
     - Read the about page: https://adventofcode.com/about
     
     Puzzle content is © Advent of Code / Eric Wastl and is NOT included in
-    version control. This script only fetches publicly available Part 1
-    descriptions for personal reference.
+    version control. Keep puzzle descriptions and inputs for personal reference.
 """
 
 import argparse
@@ -49,8 +48,7 @@ AOC_ABOUT_URL = "https://adventofcode.com/about"
 AOC_SUPPORT_URL = "https://adventofcode.com/support"
 USER_AGENT = "Mozilla/5.0 (X11; Fedora; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/109.0"
 FIRST_AOC_YEAR = 2015
-MAX_RETRIES = 3
-BACKOFF_FACTOR = 2
+SOLUTION_EXTENSIONS = {"python": "py", "rust": "rs"}
 CONFIRM_THRESHOLD_DAYS = 5  # Require confirmation when fetching more than this many days
 
 
@@ -112,67 +110,99 @@ def get_available_days(year: int) -> int:
         return 0
 
 
-def fetch_puzzle(year: int, day: int, delay: float) -> tuple[str, str] | None:
-    """
-    Fetch puzzle description from AoC website.
-    Returns (title, content) or None on failure.
-    """
-    url = f"{AOC_BASE_URL}/{year}/day/{day}"
-    headers = {"User-Agent": USER_AGENT}
+def fetch_response(
+    url: str, delay: float, session: str | None
+) -> requests.Response | None:
+    time.sleep(max(delay, 1.0))
+    try:
+        response = requests.get(
+            url,
+            headers={"User-Agent": USER_AGENT},
+            cookies={"session": session} if session else None,
+            timeout=30,
+            allow_redirects=False,
+        )
+    except requests.RequestException as error:
+        print(f"  Request failed ({type(error).__name__})")
+        return None
 
-    if delay < 1.0:
-        delay = 1.0
+    if response.status_code != 200:
+        print(f"  HTTP {response.status_code}")
+        return None
+    return response
 
-    for attempt in range(MAX_RETRIES):
-        try:
-            time.sleep(delay)
-            response = requests.get(url, headers=headers, timeout=30)
 
-            if response.status_code == 404:
-                print(f"  ✗ Day {day} not found (404)")
-                return None
-            elif response.status_code == 429:
-                wait_time = BACKOFF_FACTOR ** (attempt + 2)
-                print(f"  ⚠ Rate limited, waiting {wait_time}s...")
-                time.sleep(wait_time)
-                continue
-            elif response.status_code != 200:
-                print(f"  ✗ HTTP {response.status_code}")
-                return None
+def puzzle_markdown(html: str, day: int) -> tuple[str, str] | None:
+    soup = BeautifulSoup(html, "html.parser")
+    articles = soup.find_all("article", class_="day-desc")
+    if not articles:
+        return None
 
-            soup = BeautifulSoup(response.text, "html.parser")
-            articles = soup.find_all("article", class_="day-desc")
+    heading = articles[0].find("h2")
+    title = f"Day {day}"
+    if heading:
+        title_match = re.fullmatch(r"--- Day \d+: (.+?) ---", heading.get_text(strip=True))
+        if title_match:
+            title = title_match.group(1)
+            heading.decompose()
 
-            if not articles:
-                print(f"  ✗ No puzzle content found")
-                return None
+    converter = html2text.HTML2Text(baseurl=AOC_BASE_URL)
+    converter.body_width = 0
+    converter.ignore_images = True
+    converter.backquote_code_style = True
+    sections = []
+    for article in articles:
+        heading = article.find("h2")
+        if heading and heading.get_text(strip=True) == "--- Part Two ---":
+            heading.string = "Part Two"
+        for code in article.find_all("code"):
+            # Markdown code spans and fenced blocks render their contents literally.
+            code.string = code.get_text()
+        sections.append(converter.handle(str(article)).strip())
+    return title, "\n\n".join(sections)
 
-            # Extract title from first article
-            title_elem = articles[0].find("h2")
-            if title_elem:
-                # Title format: "--- Day X: Title ---"
-                title_match = re.search(r"Day \d+: (.+?) ---", title_elem.get_text())
-                title = title_match.group(1) if title_match else f"Day {day}"
-            else:
-                title = f"Day {day}"
 
-            # Convert HTML to Markdown (Part 1 only - first article)
-            h2t = html2text.HTML2Text()
-            h2t.body_width = 0  # Don't wrap lines
-            h2t.ignore_links = False
-            h2t.ignore_images = True
+def fetch_puzzle(
+    year: int, day: int, delay: float, session: str | None = None
+) -> tuple[str, str] | None:
+    response = fetch_response(f"{AOC_BASE_URL}/{year}/day/{day}", delay, session)
+    if response is None:
+        return None
 
-            content = h2t.handle(str(articles[0]))
+    result = puzzle_markdown(response.text, day)
+    if result is None:
+        print("  No puzzle content found")
+    return result
 
-            return title, content.strip()
 
-        except requests.RequestException as e:
-            wait_time = BACKOFF_FACTOR ** (attempt + 1)
-            print(f"  ⚠ Request error: {e}, retrying in {wait_time}s...")
-            time.sleep(wait_time)
+def render_template(template_path: Path, year: int, day: int, title: str) -> str:
+    if template_path.suffix == ".py":
+        title = title.replace("\\", "\\\\").replace('"', '\\"')
+    fields = {
+        "year": str(year),
+        "day": f"{day:02d}",
+        "title": title,
+        "url": f"{AOC_BASE_URL}/{year}/day/{day}",
+    }
+    return re.sub(
+        r"\{(year|day|title|url)\}",
+        lambda match: fields[match.group(1)],
+        template_path.read_text(encoding="utf-8"),
+    )
 
-    print(f"  ✗ Failed after {MAX_RETRIES} retries")
-    return None
+
+def create_solution(
+    path: Path, template_path: Path, year: int, day: int, title: str
+) -> None:
+    if path.exists():
+        return
+    content = render_template(template_path, year, day, title)
+    try:
+        with path.open("x", encoding="utf-8") as file:
+            file.write(content)
+    except FileExistsError:
+        return
+    print(f"  Day {day:02d}: Created {path.name} from template")
 
 
 def update_readme_day(year: int, year_dir: Path, day: int, title: str) -> None:
@@ -189,9 +219,9 @@ def update_readme_day(year: int, year_dir: Path, day: int, title: str) -> None:
     puzzle_link = f"[{title}]({AOC_BASE_URL}/{year}/day/{day})"
     
     # Find and replace the line
-    new_content = re.sub(
+    new_content, matches = re.subn(
         pattern,
-        f"| {dd} | {puzzle_link} |\\1",
+        lambda match: f"| {dd} | {puzzle_link} |{match.group(1)}",
         content,
         flags=re.MULTILINE
     )
@@ -199,7 +229,7 @@ def update_readme_day(year: int, year_dir: Path, day: int, title: str) -> None:
     if new_content != content:
         readme_path.write_text(new_content)
         print(f"  📝 Updated README.md (Day {day}: {title})")
-    else:
+    elif not matches:
         print(f"  ⚠ Could not find Day {day} entry in README.md")
 
 
@@ -305,7 +335,17 @@ Examples:
         "--delay",
         type=float,
         default=4.0,
-        help="Delay between requests in seconds. Default: 2.0",
+        help="Delay before each request in seconds. Default: 4.0",
+    )
+    parser.add_argument(
+        "--input",
+        action="store_true",
+        help="Also download missing personal inputs using AOC_SESSION",
+    )
+    parser.add_argument(
+        "--language",
+        choices=SOLUTION_EXTENSIONS,
+        help="Create a starter file for the chosen solution language",
     )
     parser.add_argument(
         "--dry-run",
@@ -319,6 +359,9 @@ Examples:
     )
 
     args = parser.parse_args()
+    session = os.environ.get("AOC_SESSION", "").strip() or None
+    if args.input and not args.dry_run and not session:
+        parser.error("--input requires the AOC_SESSION environment variable")
 
     # Parse years and days
     years = parse_range(args.years)
@@ -339,6 +382,8 @@ Examples:
 
     # Get repo root (where this script is located)
     repo_root = Path(__file__).parent.resolve()
+    extension = SOLUTION_EXTENSIONS.get(args.language)
+    template_path = repo_root / "templates" / f"template.{extension}" if extension else None
 
     # Calculate total potential fetches and show confirmation if needed
     total_potential_fetches = len(years) * len(days)
@@ -394,19 +439,44 @@ Examples:
             dd = f"{day:02d}"
             day_dir = year_dir / f"day_{dd}"
             md_file = day_dir / f"{dd}.md"
+            solution_file = day_dir / f"solution.{extension}" if extension else None
+            if args.dry_run and solution_file and not solution_file.exists():
+                print(f"  Day {dd}: Would create {solution_file.name} from template")
+
+            input_file = day_dir / "input.txt"
+            if args.input and not input_file.exists():
+                if args.dry_run:
+                    print(f"  Day {dd}: Would fetch personal input")
+                else:
+                    response = fetch_response(
+                        f"{AOC_BASE_URL}/{year}/day/{day}/input", args.delay, session
+                    )
+                    if (
+                        response is None
+                        or not response.headers.get("Content-Type", "").startswith("text/plain")
+                        or not response.content.strip()
+                    ):
+                        print(f"  Day {dd}: Could not fetch personal input")
+                        stats["failed"] += 1
+                        continue
+
+                    day_dir.mkdir(parents=True, exist_ok=True)
+                    with input_file.open("xb") as file:
+                        file.write(response.content)
+                    print(f"  Day {dd}: Saved personal input")
 
             # Check if file exists
             if md_file.exists() and not args.force:
                 print(f"  ⏭ Day {dd}: Already exists (use --force to overwrite)")
                 stats["skipped"] += 1
-                # Try to extract title from existing file for README
-                try:
-                    existing = md_file.read_text()
-                    title_match = re.search(r"^# Day \d+: (.+)$", existing, re.MULTILINE)
+                if not args.dry_run:
+                    existing = md_file.read_text(encoding="utf-8")
+                    title_match = re.search(rf"^# Day 0?{day}: (.+)$", existing, re.MULTILINE)
                     if title_match:
                         puzzles_fetched[day] = title_match.group(1)
-                except Exception:
-                    pass
+                    if solution_file and template_path:
+                        title = puzzles_fetched.get(day, "Untitled puzzle")
+                        create_solution(solution_file, template_path, year, day, title)
                 continue
 
             if args.dry_run:
@@ -415,7 +485,7 @@ Examples:
                 continue
 
             print(f"  🔄 Day {dd}: Fetching...", end="", flush=True)
-            result = fetch_puzzle(year, day, args.delay)
+            result = fetch_puzzle(year, day, args.delay, session)
 
             if result is None:
                 stats["failed"] += 1
@@ -432,13 +502,14 @@ Examples:
             # Write puzzle file
             fetch_date = datetime.now().strftime("%Y-%m-%d")
             file_content = f"""<!-- Fetched from {AOC_BASE_URL}/{year}/day/{day} on {fetch_date} -->
-<!-- Part 1 only — Part 2 requires authentication -->
 
 # Day {day}: {title}
 
 {content}
 """
             md_file.write_text(file_content)
+            if solution_file and template_path:
+                create_solution(solution_file, template_path, year, day, title)
             print(f"\r  ✓ Day {dd}: {title}")
             stats["fetched"] += 1
 
@@ -455,6 +526,9 @@ Examples:
     print(f"   Skipped: {stats['skipped']}")
     print(f"   Failed:  {stats['failed']}")
     print(f"   Directories created: {stats['created_dirs']}")
+
+    if stats["failed"]:
+        sys.exit(1)
 
     if args.dry_run:
         print("\n💡 This was a dry run. No files were written.")

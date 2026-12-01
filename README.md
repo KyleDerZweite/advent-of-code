@@ -1,11 +1,12 @@
 # 🎄 Advent of Code
 
-My solutions for [Advent of Code](https://adventofcode.com/) - an annual coding challenge with daily puzzles from December 1st to 25th.
+My solutions for [Advent of Code](https://adventofcode.com/) - an annual coding challenge with daily puzzles starting December 1.
 
 ## Years
 
 | Year | Language | Stars | Status |
 |------|----------|-------|--------|
+| [2026](aoc_2026/) | Python | 0 | In Progress |
 | [2025](aoc_2025/) | Go | ⭐ 24/24 | ✅ Complete |
 | [2024](aoc_2024/) | Python | ⭐ 16/50 | 🔄 In Progress |
 | [2023](aoc_2023/) | Rust | ☆ 0/50 | 🔄 Not Started |
@@ -36,6 +37,7 @@ advent-of-code/
 ├── aoc_2023/          # Rust solutions
 ├── aoc_2024/          # Python solutions
 ├── aoc_2025/          # Go solutions
+├── aoc_2026/          # Python solutions
 └── README.md
 ```
 
@@ -48,7 +50,7 @@ Each year folder contains its own README with detailed progress and instructions
 
 ## Tooling
 
-This repository includes [`fetch_aoc.py`](fetch_aoc.py), a helper script to fetch puzzle descriptions for personal use.
+This repository includes [`fetch_aoc.py`](fetch_aoc.py), a helper script to fetch puzzle descriptions as Markdown and optionally save personal inputs.
 
 Use [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.11.16 for
 the helper. The project selects Python 3.14 through `.python-version`; uv downloads
@@ -62,7 +64,38 @@ uv run --locked fetch_aoc.py --years 2025 --days 1 --dry-run
 ```
 
 Remove `--dry-run` to fetch descriptions. Existing descriptions are skipped unless
-you pass `--force`. The helper's dependencies live in `pyproject.toml` and
+you pass `--force`. To download a missing personal input, pass `--input` with
+`AOC_SESSION` set to the value of your Advent of Code `session` cookie. The cookie
+belongs in a local secret store. For an interactive run in Bash or Zsh:
+
+```bash
+printf 'Advent of Code session cookie: '
+IFS= read -rs aoc_session
+printf '\n'
+AOC_SESSION="$aoc_session" uv run --locked fetch_aoc.py --years 2026 --days 1 --input
+unset aoc_session
+```
+
+A signed-in description fetch includes both parts when Advent of Code has unlocked
+Part Two for your account. After submitting the correct Part One answer, use
+`--force` for that day with `AOC_SESSION` set to refresh the saved description.
+The helper reuses existing inputs and makes a single request per missing file.
+
+Use `--language python` or `--language rust` to create a starter next to the
+puzzle description. The starter uses the year, day, title and URL from the
+fetch. If the description is already saved locally, the helper uses it without
+another request. Existing solution files are preserved, including with `--force`.
+
+```bash
+uv run --locked fetch_aoc.py --years 2026 --days 1 --language python
+```
+
+The reusable templates live in `templates/template.py` and
+`templates/template.rs`. To run a Python starter after filling in the parts,
+use `python solution.py` from its day directory. For Rust, use
+`rustc solution.rs -o solution` and `./solution` from that directory.
+
+The helper's dependencies live in `pyproject.toml` and
 `uv.lock`, separate from the language-specific solution projects. Update a
 dependency with `uv lock --upgrade-package requests`, then verify with
 `uv sync --locked` and the commands above. Dependabot checks the uv project weekly.
