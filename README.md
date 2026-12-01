@@ -91,18 +91,23 @@ uv run --locked fetch_aoc.py --years 2026 --days 1 --language python
 ```
 
 The reusable templates live in `templates/template.py` and
-`templates/template.rs`. To run a Python starter after filling in the parts,
-use `python solution.py` from its day directory. For Rust, use
-`rustc solution.rs -o solution` and `./solution` from that directory.
+`templates/template.rs`. From the day directory, run `python solution.py`
+or build Rust with `rustc solution.rs -o solution` and run `./solution`.
+Both part functions receive the inline `EXAMPLE` by default. To use the personal
+input, comment out the line that selects `EXAMPLE` and uncomment the next line.
+
+When Part One has a single fenced block, the fetcher copies it into
+`EXAMPLE` in the generated starter. If the example is missing or incorrect,
+edit `EXAMPLE` directly.
 
 The helper's dependencies live in `pyproject.toml` and
 `uv.lock`, separate from the language-specific solution projects. Update a
 dependency with `uv lock --upgrade-package requests`, then verify with
-`uv sync --locked` and the commands above. Dependabot checks the uv project weekly.
+`uv sync --locked` and the commands above.
 
 > ⚠️ **Important**: This tool is for **personal use only** to help organize your own solutions.
 > Please be respectful of [adventofcode.com](https://adventofcode.com) servers.
-> Puzzle content is © Advent of Code / Eric Wastl and is git-ignored.
+> Downloaded puzzle descriptions are © Advent of Code / Eric Wastl and are git-ignored.
 
 ## Legal
 

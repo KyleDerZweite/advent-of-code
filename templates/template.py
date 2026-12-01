@@ -6,25 +6,26 @@ from pathlib import Path
 
 
 INPUT_PATH = Path(__file__).with_name("input.txt")
+EXAMPLE = "{example}"
 
 
-def part1(data: str) -> int | str:
-    raise NotImplementedError
+def parse_input(data):
+    return data
 
 
-def part2(data: str) -> int | str:
-    raise NotImplementedError
+def part1(data):
+    data = parse_input(data)
 
 
-def test() -> None:
-    # Add the example input and expected answers here.
-    raise NotImplementedError
+def part2(data):
+    data = parse_input(data)
 
 
-def main() -> None:
-    data = INPUT_PATH.read_text(encoding="utf-8")
-    print(f"Part 1: {part1(data)}")
-    print(f"Part 2: {part2(data)}")
+def main():
+    data = EXAMPLE
+    # data = INPUT_PATH.read_text(encoding="utf-8")
+    print("Part 1:", part1(data))
+    print("Part 2:", part2(data))
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 **/input.txt
 
 # Puzzle descriptions are copyrighted by Advent of Code
+**/example.txt
+**/example_part2.txt
 **/*.md
 !README.md
 !**/README.md

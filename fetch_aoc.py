@@ -175,28 +175,45 @@ def fetch_puzzle(
     return result
 
 
-def render_template(template_path: Path, year: int, day: int, title: str) -> str:
+def example_input(markdown: str) -> str:
+    part_one = markdown.split("\n## Part Two", 1)[0]
+    blocks = re.findall(r"^```[^\n]*\n(.*?)^```[ \t]*$", part_one, re.MULTILINE | re.DOTALL)
+    return blocks[0] if len(blocks) == 1 else ""
+
+
+def render_template(
+    template_path: Path, year: int, day: int, title: str, example: str = ""
+) -> str:
     if template_path.suffix == ".py":
         title = title.replace("\\", "\\\\").replace('"', '\\"')
+        example = example.replace("\\", "\\\\").replace('"', '\\"')
+        example = '"""\\\n' + example + '"""'
+    else:
+        hashes = "#"
+        while f'"{hashes}' in example:
+            hashes += "#"
+        example = f'r{hashes}"{example}"{hashes}'
+
     fields = {
         "year": str(year),
         "day": f"{day:02d}",
         "title": title,
         "url": f"{AOC_BASE_URL}/{year}/day/{day}",
+        '"{example}"': example,
     }
     return re.sub(
-        r"\{(year|day|title|url)\}",
-        lambda match: fields[match.group(1)],
+        r'"\{example\}"|\{(year|day|title|url)\}',
+        lambda match: fields[match.group(1) or match.group()],
         template_path.read_text(encoding="utf-8"),
     )
 
 
 def create_solution(
-    path: Path, template_path: Path, year: int, day: int, title: str
+    path: Path, template_path: Path, year: int, day: int, title: str, markdown: str
 ) -> None:
     if path.exists():
         return
-    content = render_template(template_path, year, day, title)
+    content = render_template(template_path, year, day, title, example_input(markdown))
     try:
         with path.open("x", encoding="utf-8") as file:
             file.write(content)
@@ -476,7 +493,7 @@ Examples:
                         puzzles_fetched[day] = title_match.group(1)
                     if solution_file and template_path:
                         title = puzzles_fetched.get(day, "Untitled puzzle")
-                        create_solution(solution_file, template_path, year, day, title)
+                        create_solution(solution_file, template_path, year, day, title, existing)
                 continue
 
             if args.dry_run:
@@ -509,7 +526,7 @@ Examples:
 """
             md_file.write_text(file_content)
             if solution_file and template_path:
-                create_solution(solution_file, template_path, year, day, title)
+                create_solution(solution_file, template_path, year, day, title, content)
             print(f"\r  ✓ Day {dd}: {title}")
             stats["fetched"] += 1
 
