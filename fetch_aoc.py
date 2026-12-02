@@ -243,11 +243,29 @@ def update_readme_day(year: int, year_dir: Path, day: int, title: str) -> None:
         flags=re.MULTILINE
     )
     
+    if not matches:
+        table = re.search(
+            r"^\| Day \| Puzzle \| Part 1 \| Part 2 \| Solution \|\n"
+            r"\|[- |]+\|(?:\n\|[^\n]*\|)*",
+            content,
+            re.MULTILINE,
+        )
+        if not table:
+            print(f"  ⚠ Could not find the progress table in {readme_path.name}")
+            return
+        position = table.end()
+        for row in re.finditer(r"^\| ([0-9]{2}) \|", table.group(), re.MULTILINE):
+            if int(row.group(1)) == day:
+                return
+            if int(row.group(1)) > day:
+                position = table.start() + row.start() - 1
+                break
+        row_text = f"\n| {dd} | {puzzle_link} | | | [solution](day_{dd}/) |"
+        new_content = content[:position] + row_text + content[position:]
+
     if new_content != content:
         readme_path.write_text(new_content)
         print(f"  📝 Updated README.md (Day {day}: {title})")
-    elif not matches:
-        print(f"  ⚠ Could not find Day {day} entry in README.md")
 
 
 def create_readme(year: int, year_dir: Path, puzzles: dict[int, str]) -> None:
